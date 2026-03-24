@@ -1,65 +1,109 @@
-import Image from "next/image";
+import Link from 'next/link'
+import { createServerClient } from '@/lib/supabase/server'
+import { SummaryCards } from '@/components/dashboard/SummaryCards'
+import { Transaction } from '@/types'
+import { formatCurrency, formatDate } from '@/lib/utils'
+import { ArrowRight, Calendar } from 'lucide-react'
 
-export default function Home() {
+export default async function DashboardPage() {
+  const supabase = createServerClient()
+
+  const { data } = await supabase
+    .from('transactions')
+    .select('*')
+    .order('due_date', { ascending: true })
+
+  const transactions = (data || []) as Transaction[]
+
+  const toReceive = transactions
+    .filter((t) => t.type === 'income' && t.status === 'pendente')
+    .reduce((sum, t) => sum + Number(t.amount), 0)
+
+  const toPay = transactions
+    .filter((t) => t.type === 'expense' && t.status === 'pendente')
+    .reduce((sum, t) => sum + Number(t.amount), 0)
+
+  const balance = toReceive - toPay
+
+  const upcoming = transactions
+    .filter((t) => t.status === 'pendente')
+    .slice(0, 6)
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+    <div className="p-8 max-w-6xl mx-auto">
+      <div className="mb-8">
+        <h1 className="text-2xl font-bold text-gray-900">Dashboard</h1>
+        <p className="text-gray-500 text-sm mt-1">Resumo das suas finanças</p>
+      </div>
+
+      <SummaryCards balance={balance} toReceive={toReceive} toPay={toPay} />
+
+      <div className="mt-10">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-lg font-semibold text-gray-800">Próximos Vencimentos</h2>
+          <Link
+            href="/transactions"
+            className="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-700 font-medium"
           >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+            Ver todos <ArrowRight size={14} />
+          </Link>
         </div>
-      </main>
+
+        {upcoming.length === 0 ? (
+          <div className="bg-white rounded-xl border border-gray-100 p-12 text-center">
+            <Calendar className="mx-auto text-gray-300 mb-3" size={40} />
+            <p className="text-gray-400">Nenhuma transação pendente.</p>
+            <Link
+              href="/transactions/new"
+              className="inline-block mt-4 text-sm text-blue-600 hover:underline"
+            >
+              Adicionar primeira transação
+            </Link>
+          </div>
+        ) : (
+          <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-gray-100 bg-gray-50">
+                  <th className="text-left py-3 px-5 font-medium text-gray-500">Descrição</th>
+                  <th className="text-left py-3 px-5 font-medium text-gray-500">Categoria</th>
+                  <th className="text-left py-3 px-5 font-medium text-gray-500">Vencimento</th>
+                  <th className="text-right py-3 px-5 font-medium text-gray-500">Valor</th>
+                  <th className="text-center py-3 px-5 font-medium text-gray-500">Tipo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {upcoming.map((t) => (
+                  <tr key={t.id} className="border-b border-gray-50 last:border-0">
+                    <td className="py-3 px-5 font-medium text-gray-900">{t.description}</td>
+                    <td className="py-3 px-5 text-gray-500">{t.category}</td>
+                    <td className="py-3 px-5 text-gray-500">{formatDate(t.due_date)}</td>
+                    <td
+                      className={`py-3 px-5 text-right font-semibold ${
+                        t.type === 'income' ? 'text-green-600' : 'text-red-600'
+                      }`}
+                    >
+                      {t.type === 'expense' ? '-' : '+'}
+                      {formatCurrency(Number(t.amount))}
+                    </td>
+                    <td className="py-3 px-5 text-center">
+                      <span
+                        className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                          t.type === 'income'
+                            ? 'bg-green-100 text-green-700'
+                            : 'bg-red-100 text-red-700'
+                        }`}
+                      >
+                        {t.type === 'income' ? 'Receita' : 'Despesa'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
-  );
+  )
 }
